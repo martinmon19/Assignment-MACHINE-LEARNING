@@ -77,6 +77,7 @@ The `data/` folder is empty in this repository on purpose.
 
 ```
 README.md
+requirements.txt               ← libraries and versions
 data/                          ← empty; place hotels.csv here
 notebooks/
     01_cleaning.ipynb          ← data types, missing values, duplicates, erroneous values
@@ -84,8 +85,9 @@ notebooks/
     03_distributions.ipynb     ← distributions and relationship with cancellation
 ```
 
-**How to run:** run the notebooks in order. `01_cleaning` creates `data/hotels_clean.csv`,
-which is used by the other two notebooks.
+**How to run:** install the libraries with `pip install -r requirements.txt` and run the notebooks
+in order. `01_cleaning` creates `data/hotels_clean.csv`, which is used by the other notebooks, and
+`02_outliers` creates `data/hotels_outliers.csv` (the same data with the `doubtful` column).
 
 ## 5. Key findings and actions
 
@@ -103,6 +105,9 @@ which is used by the other two notebooks.
 - 6,441 bookings (7.4%) flagged. They are rare but plausible (groups booking far in advance, long holiday stays, free stays) and are kept; the only clear error, a rate of 5,400, was already removed in `01_cleaning`.
 - Flagged bookings are cancelled more often (40.5% vs 26.6%), especially long stays and long lead
   times, so extreme values carry useful information for the model.
+- 95% confidence intervals confirm that these differences are unlikely to be due to chance
+  (e.g. 39.3%–41.7% for flagged bookings vs 26.3%–27.0% for the rest). The 344 bookings marked
+  as doubtful are saved in `data/hotels_outliers.csv` for the modelling notebooks.
 
 **Distributions (`03_distributions`)**
 - Cancellation rate rises with **lead time** (8.5% for bookings made a week or less ahead vs about 40%
