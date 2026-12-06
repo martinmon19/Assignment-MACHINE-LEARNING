@@ -87,9 +87,11 @@ about €400 on average in the clean data (`03`, section 3b):
 
 We assume that asking for a deposit halves the chance of cancelling, because prepaid bookings are
 cancelled about 50% less often than average [2]. So acting on a booking that would really cancel
-saves on average **B ≈ 0.5 × V**. Acting on a booking that would not cancel costs **C = q × V**,
-where q is the share of those customers who drop the booking when asked for a deposit. There is no
-public figure for q, so we take a pessimistic **q = 0.5**, which gives C ≈ B.
+saves on average **B ≈ 0.5 × V**. This is probably optimistic: customers who choose to prepay were
+already less likely to cancel, so part of that 50% is self-selection rather than the effect of the
+deposit. Acting on a booking that would not cancel costs **C = q × V**, where q is the share of
+those customers who drop the booking when asked for a deposit. There is no public figure for q, so
+we take a pessimistic **q = 0.5**, which gives C ≈ B.
 
 Acting on the bookings flagged by the model pays off only if the gains from the real cancellations
 cover the losses from the false alarms:
@@ -98,13 +100,24 @@ $$\text{precision} \times B \;\geq\; (1-\text{precision}) \times C \quad\Rightar
 
 This is the same reasoning as the classic overbooking rule, which weighs the cost of walking a guest
 against the cost of an empty room [9]. With C ≈ B, **X = 0.5**: at least half of the bookings the
-model flags must really be cancelled. In `06`, the threshold is the one with the **highest recall
-subject to precision ≥ 0.5**, and the threshold that maximises F2 is reported as well.
+model flags must really be cancelled.
+
+X = 0.5 is only the break-even point: with a precision of exactly 0.5 the gains and the losses
+cancel out (for every 100 flagged bookings, 50 × B − 50 × C = 0). So in `06` the threshold is the
+one that **maximises the expected gain, TP × B − FP × C**, on the time-based folds, where TP are the
+flagged bookings that really cancel and FP the false alarms. Precision ≥ 0.5 is kept as a minimum
+(it holds automatically whenever the gain is positive), and the threshold that maximises F2 is
+reported as well.
 
 X must be above the base rate (28–30% in the validation folds and about 35% in the test period).
-With a lower X, flagging every booking would already meet the rule, which brings back the "deposit
-for everyone" policy that the model is meant to replace. As a sensitivity check, `06` also reports
-the results for q = 0.25 (X = 0.33) and q = 1 (X = 0.67).
+With a lower X, flagging every booking would already be profitable, which brings back the "deposit
+for everyone" policy that the model is meant to replace. As a sensitivity check, `06` repeats the
+choice of threshold for other values of B and q:
+
+| | q = 0.25 | q = 0.5 | q = 1 |
+|---|---|---|---|
+| **B = 0.5 × V** | X = 0.33 | **X = 0.50** (main case) | X = 0.67 |
+| **B = 0.25 × V** | X = 0.50 | X = 0.67 | X = 0.80 |
 
 **Sources**
 1. D-EDGE hotel distribution study (2014–2018), reported by PhocusWire:
