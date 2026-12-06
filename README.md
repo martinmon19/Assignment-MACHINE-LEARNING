@@ -12,19 +12,124 @@
 
 ## 1. Business problem
 
+### 1.1 Why cancellations matter
+
 Hotels lose revenue when bookings are cancelled: a room that was blocked for weeks may end up empty,
 and last-minute cancellations are hard to resell. In this dataset, about 37% of all bookings
 (27.7% after cleaning the data) end in a cancellation or no-show.
 
+This is not unusual. A D-EDGE study of the online bookings of 680 European hotels found an average
+cancellation rate of 32.9% in 2014, 41.3% in 2017 and 39.6% in 2018 [1], so our raw rate (two
+Portuguese hotels, arrivals 2015–2017) is in line with the industry for the same region and years.
+The pattern by channel is also the same: in the D-EDGE study, bookings made on the hotel's own
+website were cancelled the least (18.2%) and Booking.com bookings the most (about 50% in 2018); in
+our clean data, *Direct* bookings are cancelled 14.8% of the time and *Online TA* bookings 35.5%.
+The D-EDGE figures cover online bookings only, while our data also includes offline ones.
+
+The amounts involved are large. In four Portuguese resort hotels, the authors of our dataset
+measured losses due to cancellations of more than €1.3, €2.2 and €2.7 million per year between 2013
+and 2015 [3]. A hotel room is a perishable product: a night that is not sold cannot be sold later.
+
+### 1.2 How hotels handle them today, and the limits
+
 Hotels usually react with general policies:
 - **Overbooking** based on an average cancellation rate. If the estimate is wrong, the hotel either
-  has empty rooms or has to relocate guests, with compensation costs and reputational damage.
+  has empty rooms or has to relocate guests, with compensation costs and reputational damage. The
+  usual compensation for a relocated ("walked") guest is one night at another hotel plus transport
+  [7], and the hotel may also lose that customer's future bookings [4].
 - **Non-refundable rates and deposits** applied to every customer. They reduce cancellations but
-  also discourage bookings from customers who would not have cancelled.
+  also discourage bookings from customers who would not have cancelled. Strict policies can reduce
+  both the number of bookings and revenue, because non-refundable rates usually need large
+  discounts to sell [3, 4].
 
-These approaches treat all bookings the same. Predicting the **probability that each individual
-booking will be cancelled** would allow targeted actions: adjusting overbooking with real risk,
+Customer behaviour makes the problem worse: many travellers book with free cancellation and keep
+searching for a better deal, cancelling when they find one ("book and search") [8], a habit
+encouraged by the free-cancellation offers of online travel agencies [1].
+
+### 1.3 Previous work on these data
+
+The authors of the dataset have published two cancellation models built with data from Portuguese
+hotels:
+- **Antonio et al. (2017)** [3]: four resort hotels, accuracy above 90% (AUC 0.94–0.98), evaluated
+  with a stratified 70/30 split, which mixes bookings from all periods in training and test.
+- **Antonio et al. (2019)** [4]: eight hotels, tested on bookings cancelled or checked out after
+  31 August 2017, i.e. a split by time. The results are clearly lower: for one resort hotel, test
+  accuracy was 0.84, AUC 0.83 and precision 0.46 (different hotels and features, so the comparison
+  is only indicative). The main drivers were lead time, country, booking changes, agent and
+  deposit type.
+
+What we do differently:
+- **Temporal split** by arrival date (section 3), so the model is always tested on bookings later
+  than the ones it learned from, as in real use.
+- **No variables updated after the booking.** The dataset description says the values were taken
+  the day before arrival [5], so columns such as `booking_changes` (one of the main drivers in [4])
+  may contain information from after the booking was made. We exclude them (section 3). Public
+  tutorials with this dataset also warn that `reservation_status` must be removed because it gives
+  the outcome away [6].
+- **Metrics that fit the imbalance.** Accuracy is misleading here: always predicting "not cancelled"
+  already gives 72.3%. We compare models with ROC-AUC and PR-AUC and choose the decision threshold
+  from the costs below.
+
+### 1.4 Our approach and the cost of each error
+
+These approaches treat all bookings the same. Predicting the **probability that each individual booking will be cancelled** would allow targeted actions: adjusting overbooking with real risk,
 asking for a deposit only on high-risk bookings, or contacting those customers in advance.
+
+The action we assume is the second one: **for bookings with a high predicted risk, the hotel asks for a deposit or contacts the customer**. We do not use the model for overbooking, because there a
+false alarm means relocating a guest who does turn up, which is much more expensive (1.2).
+
+The two possible errors have different costs. Let V be the value of a booking (`adr` × nights),
+about €400 on average in the clean data (`03`, section 3b):
+- **Missed cancellation (false negative):** nothing is done and the room may stay empty, so the
+  hotel loses up to V.
+- **False alarm (false positive):** a customer who would have come is asked for a deposit. If they
+  book elsewhere, the hotel loses V.
+
+We assume that asking for a deposit halves the chance of cancelling, because prepaid bookings are
+cancelled about 50% less often than average [2]. So acting on a booking that would really cancel
+saves on average **B ≈ 0.5 × V**. Acting on a booking that would not cancel costs **C = q × V**,
+where q is the share of those customers who drop the booking when asked for a deposit. There is no
+public figure for q, so we take a pessimistic **q = 0.5**, which gives C ≈ B.
+
+Acting on the bookings flagged by the model pays off only if the gains from the real cancellations
+cover the losses from the false alarms:
+
+$$\text{precision} \times B \;\geq\; (1-\text{precision}) \times C \quad\Rightarrow\quad \text{precision} \;\geq\; X = \frac{C}{B+C}$$
+
+This is the same reasoning as the classic overbooking rule, which weighs the cost of walking a guest
+against the cost of an empty room [9]. With C ≈ B, **X = 0.5**: at least half of the bookings the
+model flags must really be cancelled. In `06`, the threshold is the one with the **highest recall
+subject to precision ≥ 0.5**, and the threshold that maximises F2 is reported as well.
+
+X must be above the base rate (28–30% in the validation folds and about 35% in the test period).
+With a lower X, flagging every booking would already meet the rule, which brings back the "deposit
+for everyone" policy that the model is meant to replace. As a sensitivity check, `06` also reports
+the results for q = 0.25 (X = 0.33) and q = 1 (X = 0.67).
+
+**Sources**
+1. D-EDGE hotel distribution study (2014–2018), reported by PhocusWire:
+   https://www.phocuswire.com/Hotel-distribution-market-share-distribution-analysis and Hotel
+   Management: https://www.hotelmanagement.net/tech/study-cancelation-rate-at-40-as-otas-push-free-change-policy
+2. D-EDGE, "How to prevent hotel no-show and last-minute cancellations?", Hospitality Net:
+   https://www.hospitalitynet.org/news/4124422.html
+3. Antonio, N., de Almeida, A. and Nunes, L. (2017). Predicting hotel booking cancellations to
+   decrease uncertainty and increase revenue. *Tourism & Management Studies*, 13(2), 25–39.
+   https://doi.org/10.18089/tms.2017.13203
+4. Antonio, N., de Almeida, A. and Nunes, L. (2019). Big data in hotel revenue management: exploring
+   cancellation drivers to gain insights into booking cancellation behavior. *Cornell Hospitality
+   Quarterly*, 60(4), 298–319. https://doi.org/10.1177/1938965519851466
+5. Antonio, N., de Almeida, A. and Nunes, L. (2019). Hotel booking demand datasets. *Data in Brief*,
+   22, 41–49. https://doi.org/10.1016/j.dib.2018.11.126
+6. "Predicting hotel booking cancellations using machine learning: step by step guide with real data
+   and Python", Hospitality Net:
+   https://www.hospitalitynet.org/opinion/4099297/predicting-hotel-booking-cancellations-using-machine-learning-step-by-step-guide-with-real-data-and-python
+7. Cloudbeds, "What is an overbooking strategy and does my hotel need one?":
+   https://cloudbeds.com/articles/why-an-overbooking-strategy-is-important
+8. Schwartz, Z. (2021). Consumers vs. revenue managers? The case of cancellations and no shows.
+   *Boston Hospitality Review*:
+   https://www.bu.edu/bhr/2021/06/29/consumers-vs-revenue-managers-the-case-of-cancelations-and-no-shows
+9. eCornell, "The cheapest and best approach to overbooking":
+   https://ecornell-impact.cornell.edu/the-cheapest-and-best-approach-to-overbooking/
 
 ## 2. Data
 
@@ -33,9 +138,6 @@ https://github.com/rfordatascience/tidytuesday/tree/master/data/2020/2020-02-11
 
 **Original article:** Antonio, N., de Almeida, A. and Nunes, L. (2019). *Hotel booking demand datasets*.
 Data in Brief, 22, 41–49. https://doi.org/10.1016/j.dib.2018.11.126
-
-The dataset contains 119,390 bookings and 32 columns from two hotels in Portugal (a city hotel and
-a resort hotel) with arrivals between July 2015 and August 2017.
 
 | Advantages | Disadvantages |
 |---|---|
