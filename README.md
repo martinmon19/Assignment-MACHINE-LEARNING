@@ -186,6 +186,9 @@ The `data/` folder is empty in this repository on purpose.
     (fixed once the booking is confirmed).
   - *Other reasons:* `arrival_date_year` (a model is applied to future years) and
     `arrival_date_week_number` (repeats the month).
+- **Leakage suspect:** `deposit_type` stays among the 23 candidates, but "Non Refund" bookings are
+  cancelled far too often to be real customer behaviour (section 5). The main model is trained
+  without it, and `05_models` compares models with and without it.
 - **Class balance:** 27.7% of the 86,621 clean bookings are cancelled and 72.3% are not. Always
   predicting "not cancelled" already gives 72.3% accuracy, so models will be evaluated with ROC-AUC,
   PR-AUC, precision and recall as well as accuracy.
@@ -240,8 +243,12 @@ in order. `01_cleaning` creates `data/hotels_clean.csv`, which is used by the ot
 - Individual online bookings cancel the most (*Online TA* 35.5%); bookings with an agreement cancel much
   less (*Corporate* 12.2%, *Group* 7.6%). The City Hotel cancels more than the Resort Hotel (30.2% vs 23.7%),
   and cancellations peak in summer.
-- *Non Refund* deposits are cancelled 94.7% of the time: they are mostly group and agency blocks, not
-  individual customers.
+- *Non Refund* deposits are cancelled 94.7% of the time, and the market segment does not explain it:
+  inside every segment they cancel far more than *No Deposit* bookings (*Groups* 95.9% vs 16.7%,
+  *Offline TA/TO* 99.0% vs 13.1%), and all 858 *Transient* "Non Refund" bookings were cancelled. A
+  customer who has paid a non-refundable deposit has the most reason not to cancel, so the value is
+  probably recorded or changed around the cancellation: `deposit_type` is treated as a **leakage
+  suspect**.
 - **Leakage check:** besides `reservation_status` and its date, four columns are recorded or updated
   after the booking is made and are excluded: `assigned_room_type`, `required_car_parking_spaces`
   (0% cancellations), `booking_changes` and `days_in_waiting_list`. 23 candidate features remain.
