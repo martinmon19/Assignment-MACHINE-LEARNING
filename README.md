@@ -72,7 +72,7 @@ What we do differently:
 
 ### 1.4 Our approach and the cost of each error
 
-These approaches treat all bookings the same. Predicting the **probability that each individual booking will be cancelled** would allow targeted actions: adjusting overbooking with real risk,
+Current hotel policies treat all bookings the same. Predicting the **probability that each individual booking will be cancelled** would allow targeted actions: adjusting overbooking with real risk,
 asking for a deposit only on high-risk bookings, or contacting those customers in advance.
 
 The action we assume is the second one: **for bookings with a high predicted risk, the hotel asks for a deposit or contacts the customer**. We do not use the model for overbooking, because there a
@@ -152,6 +152,9 @@ https://github.com/rfordatascience/tidytuesday/tree/master/data/2020/2020-02-11
 **Original article:** Antonio, N., de Almeida, A. and Nunes, L. (2019). *Hotel booking demand datasets*.
 Data in Brief, 22, 41–49. https://doi.org/10.1016/j.dib.2018.11.126
 
+The dataset contains 119,390 bookings and 32 columns from two hotels in Portugal (a city hotel and
+a resort hotel) with arrivals between July 2015 and August 2017.
+
 | Advantages | Disadvantages |
 |---|---|
 | Real data from hotel management systems | Only two hotels, both in Portugal: results may not generalise |
@@ -167,8 +170,7 @@ The `data/` folder is empty in this repository on purpose.
 
 - **Type of problem:** supervised learning, **binary classification**.
 - **Target:** `is_canceled` (1 = cancelled or no-show, 0 = checked out).
-- **Features:** 23 columns known at the time of booking: `hotel`, `lead_time`, `arrival_date_month`,
-  `arrival_date_day_of_month`, `stays_in_weekend_nights`, `stays_in_week_nights`, `adults`,
+- **Features:** 23 columns known at booking time, although some of them (guests, nights, meal, country, `adr` and special      requests) may be updated before arrival, because the data were extracted the day before arrival [5]: `hotel`, `lead_time`, `arrival_date_month`, `arrival_date_day_of_month`, `stays_in_weekend_nights`, `stays_in_week_nights`, `adults`,
   `children`, `babies`, `meal`, `country`, `market_segment`, `distribution_channel`,
   `is_repeated_guest`, `previous_cancellations`, `previous_bookings_not_canceled`,
   `reserved_room_type`, `deposit_type`, `agent`, `company`, `customer_type`, `adr` and
@@ -185,8 +187,14 @@ The `data/` folder is empty in this repository on purpose.
   - *Other reasons:* `arrival_date_year` (a model is applied to future years) and
     `arrival_date_week_number` (repeats the month).
 - **Class balance:** 27.7% of the 86,621 clean bookings are cancelled and 72.3% are not. Always
-  predicting "not cancelled" already gives 72.3% accuracy, so models will be evaluated with recall,
-  precision and AUC as well as accuracy, using a stratified train/test split.
+  predicting "not cancelled" already gives 72.3% accuracy, so models will be evaluated with ROC-AUC,
+  PR-AUC, precision and recall as well as accuracy.
+- **Validation:** the data are split **by arrival date**, not at random: train July 2015 – December
+  2016, validation January – April 2017 and test May – August 2017 (`04_preprocessing`). The model is
+  always evaluated on bookings later than the ones it learned from, as in real use. Hyperparameters
+  and the threshold are chosen with time-based folds inside train + validation (`06`), and the test
+  set is used only once. The cancellation rate rises from one period to the next, and `06` reports
+  how this affects the results.
 
 ## 4. Project structure
 
