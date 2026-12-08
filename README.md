@@ -236,13 +236,20 @@ in order. `01_cleaning` creates `data/hotels_clean.csv`, which is used by the ot
   as doubtful are saved in `data/hotels_outliers.csv` for the modelling notebooks.
 
 **Distributions (`03_distributions`)**
-- Cancellation rate rises with **lead time** (8.5% for bookings made a week or less ahead vs about 40%
-  for more than six months) and with **price** (15.6% below 50 per night vs 37.6% above 200).
+- Cancellation rate rises with **lead time**: 8.5% for bookings made a week or less ahead vs 39.8% for
+  more than six months (+31.3 points, 95% CI [30.3, 32.2]). It also rises with **price** (15.6% below
+  50 per night vs 37.6% above 200).
 - **Customer history** separates the classes strongly: customers who cancelled before cancel again
-  68.2% of the time, while repeated guests (8.2%) and customers with previous stays (5.0%) rarely cancel.
-- Individual online bookings cancel the most (*Online TA* 35.5%); bookings with an agreement cancel much
-  less (*Corporate* 12.2%, *Group* 7.6%). The City Hotel cancels more than the Resort Hotel (30.2% vs 23.7%),
-  and cancellations peak in summer.
+  68.2% of the time vs 26.9% for the rest (+41.3 points, [39.0, 43.5]), while repeated guests (8.2% vs
+  28.4%, −20.2 points, [−21.2, −19.2]) and customers with previous stays (5.0%) rarely cancel.
+- Individual online bookings cancel the most (*Online TA* 35.5% vs *Direct* 14.8%, +20.7 points,
+  [20.0, 21.5]); bookings with an agreement cancel much less (*Corporate* 12.2%, *Group* 7.6%). The City
+  Hotel cancels more than the Resort Hotel (30.2% vs 23.7%, +6.5 points, [5.9, 7.1]), and cancellations
+  peak in summer. With 86,621 bookings, every one of these intervals is far from 0.
+- **Strength of the associations (Cramér's V):** every categorical variable has a weak to moderate
+  association with cancellation (0.06–0.30), so no single one decides it. The strongest are `agent`
+  (0.27 grouped into top 10 + "Other") and `market_segment` (0.22); `hotel` and `meal` are the weakest
+  (0.07 and 0.06). `market_segment` and `distribution_channel` overlap strongly (V = 0.72).
 - *Non Refund* deposits are cancelled 94.7% of the time, and the market segment does not explain it:
   inside every segment they cancel far more than *No Deposit* bookings (*Groups* 95.9% vs 16.7%,
   *Offline TA/TO* 99.0% vs 13.1%), and all 858 *Transient* "Non Refund" bookings were cancelled. A
