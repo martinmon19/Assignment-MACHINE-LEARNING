@@ -189,6 +189,11 @@ The `data/` folder is empty in this repository on purpose.
 - **Leakage suspect:** `deposit_type` stays among the 23 candidates, but "Non Refund" bookings are
   cancelled far too often to be real customer behaviour (section 5). The main model is trained
   without it, and `05_models` compares models with and without it.
+- **Model inputs:** `04_preprocessing` turns the 23 candidates into **21 model inputs**: `children`
+  and `babies` are merged into `has_children`; `previous_cancellations`,
+  `previous_bookings_not_canceled` and `company` become yes/no variables (`has_previous_cancellations`,
+  `has_previous_bookings`, `has_company`); and `deposit_type` is kept aside (leakage suspect, above).
+  After one-hot encoding the categorical columns, the model sees 78 columns.
 - **Class balance:** 27.7% of the 86,621 clean bookings are cancelled and 72.3% are not. Always
   predicting "not cancelled" already gives 72.3% accuracy, so models will be evaluated with ROC-AUC,
   PR-AUC, precision and recall as well as accuracy.
@@ -209,11 +214,14 @@ notebooks/
     01_cleaning.ipynb          ← data types, missing values, duplicates, erroneous values
     02_outliers.ipynb          ← detection and treatment of extreme values
     03_distributions.ipynb     ← distributions and relationship with cancellation
+    04_preprocessing.ipynb     ← temporal split, feature transformations, unfitted preprocessor
 ```
 
 **How to run:** install the libraries with `pip install -r requirements.txt` and run the notebooks
 in order. `01_cleaning` creates `data/hotels_clean.csv`, which is used by the other notebooks, and
 `02_outliers` creates `data/hotels_outliers.csv` (the same data with the `doubtful` column).
+`04_preprocessing` creates `data/train.csv`, `data/val.csv`, `data/test.csv`,
+`data/preprocessor.joblib` and `data/feature_columns.joblib`, which are used by the modelling notebooks.
 
 ## 5. Key findings and actions
 
