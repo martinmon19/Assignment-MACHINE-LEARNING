@@ -219,15 +219,24 @@ notebooks/
 
 **How to run:** install the libraries with `pip install -r requirements.txt` and run the notebooks
 in order. `01_cleaning` creates `data/hotels_clean.csv`, which is used by the other notebooks, and
-`02_outliers` creates `data/hotels_outliers.csv` (the same data with the `doubtful` column).
-`04_preprocessing` creates `data/train.csv`, `data/val.csv`, `data/test.csv`,
-`data/preprocessor.joblib` and `data/feature_columns.joblib`, which are used by the modelling notebooks.
+`data/hotels_clean_with_duplicates.csv` (the same cleaning, keeping the duplicates, for the
+comparison in `05`). `02_outliers` creates `data/hotels_outliers.csv` (the same data with the
+`doubtful` column). `04_preprocessing` creates `data/train.csv`, `data/val.csv`, `data/test.csv`,
+`data/preprocessor.joblib` and `data/feature_columns.joblib`, which are used by the modelling
+notebooks.
 
 ## 5. Key findings and actions
 
 **Data cleaning (`01_cleaning`)**
-- 31,994 exact duplicates (26.8%) removed: without a booking ID they could repeat the same booking
-  in training and test sets. The cancellation rate drops from 37.0% to 27.5%.
+- 31,994 exact duplicates (26.8%) removed in the main version. There is no booking ID, so an exact
+  duplicate may be a repeated record or a real second booking with the same values; they
+  concentrate in *Groups*, *Offline TA/TO* and *Corporate*, where several identical rooms are
+  common. They are cancelled far more often (63.1% vs 27.5%), so if they are repeated records,
+  keeping them would count the same booking several times and inflate the cancellation rate
+  (37.0% with them, 27.5% without). With a split by arrival date, identical rows always fall in the
+  same set, so they are not a train/test leakage problem. `01_cleaning` also saves a version that
+  keeps them (`hotels_clean_with_duplicates.csv`, 118,547 bookings, 37.3% cancelled), and `05`
+  compares both versions on the same validation rows.
 - Missing values filled: `children` (0), `country` (*Unknown*), `agent` (*No agent*), `company` (*No company*).
 - Erroneous bookings removed: negative rate, one rate of 5,400 (a data entry error), 0-night stays, bookings with no guests and extreme guest counts.
 - Final dataset: 86,621 bookings.
