@@ -59,8 +59,8 @@ hotels:
   deposit type.
 
 What we do differently:
-- **Temporal split** by arrival date (section 3), so the model is always tested on bookings later
-  than the ones it learned from, as in real use.
+- **Temporal split** by arrival date (section 3), so the model is always tested on arrivals later
+  than the ones it learned from.
 - **No variables updated after the booking.** The dataset description says the values were taken
   the day before arrival [5], so columns such as `booking_changes` (one of the main drivers in [4])
   may contain information from after the booking was made. We exclude them (section 3). Public
@@ -187,8 +187,10 @@ The `data/` folder is empty in this repository on purpose.
   - *Other reasons:* `arrival_date_year` (a model is applied to future years) and
     `arrival_date_week_number` (repeats the month).
 - **Leakage suspect:** `deposit_type` stays among the 23 candidates, but "Non Refund" bookings are
-  cancelled far too often to be real customer behaviour (section 5). The main model is trained
-  without it, and `05_models` compares models with and without it.
+  cancelled far too often to be real customer behaviour (section 5). According to the dataset
+  documentation [5], it is calculated from the payments recorded for the booking before its arrival
+  or cancellation date, so it can include payments made after the booking, up to the cancellation.
+  The main model is trained without it, and `05_models` compares models with and without it.
 - **Model inputs:** `04_preprocessing` turns the 23 candidates into **21 model inputs**: `children`
   and `babies` are merged into `has_children`; `previous_cancellations`,
   `previous_bookings_not_canceled` and `company` become yes/no variables (`has_previous_cancellations`,
@@ -199,7 +201,9 @@ The `data/` folder is empty in this repository on purpose.
   PR-AUC, precision and recall rather than accuracy.
 - **Validation:** the data are split **by arrival date**, not at random: train July 2015 – December
   2016, validation January – April 2017 and test May – August 2017 (`04_preprocessing`). The model is
-  always evaluated on bookings later than the ones it learned from, as in real use. Hyperparameters
+  always evaluated on arrivals later than the ones it learned from. A later arrival is not always a
+  booking made later: 65.3% of the test bookings were made before May 2017, and `06` measures how
+  this affects the result (section 5). Hyperparameters
   and the threshold are chosen with time-based folds inside train + validation (`06`), and the test
   set is used only once. The cancellation rate rises from one period to the next, and `06` reports
   how this affects the results.
@@ -275,9 +279,10 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
 - *Non Refund* deposits are cancelled 94.7% of the time, and the market segment does not explain it:
   inside every segment they cancel far more than *No Deposit* bookings (*Groups* 95.9% vs 16.7%,
   *Offline TA/TO* 99.0% vs 13.1%), and all 858 *Transient* "Non Refund" bookings were cancelled. A
-  customer who has paid a non-refundable deposit has the most reason not to cancel, so the value is
-  probably recorded or changed around the cancellation: `deposit_type` is treated as a **leakage
-  suspect**.
+  customer who has paid a non-refundable deposit has the most reason not to cancel. The dataset
+  documentation [5] explains it: the value is calculated from the payments recorded for the booking
+  before its arrival or cancellation date, so it can include payments made up to the cancellation.
+  `deposit_type` is treated as a **leakage suspect**.
 - **Leakage check:** besides `reservation_status` and its date, four columns are recorded or updated
   after the booking is made and are excluded: `assigned_room_type`, `required_car_parking_spaces`
   (0% cancellations), `booking_changes` and `days_in_waiting_list`. 23 candidate features remain.
@@ -285,8 +290,8 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   (top 10 countries and agents), "Undefined" merged into "SC" in `meal`.
 
 **Preprocessing (`04_preprocessing`)**
-- **Temporal split by arrival date**, not at random, so the model is always evaluated on bookings
-  later than the ones it learned from, as in real use: train July 2015 – December 2016 (55,092
+- **Temporal split by arrival date**, not at random, so the model is always evaluated on arrivals
+  later than the ones it learned from: train July 2015 – December 2016 (55,092
   bookings, 25.2% cancelled), validation January – April 2017 (13,849, 28.6%) and test May – August
   2017 (17,680, 34.8%). The cancellation rate rises over time, so the model always faces a
   slightly different future. The test set is used only once, at the end of `06`.
@@ -298,9 +303,10 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
 - **Learned from train only**, so that validation and test play the role of the future: top 10
   countries and agents (the rest → *Other*), categories with fewer than 50 bookings → *Other*, and
   the lower `adr` limit of `doubtful` (9.65). Folds A and B of `06` fall inside train, so in those
-  two folds the groupings have already seen the months being predicted; we measured it and the
-  effect is small (the same top 10 agents, one country swapped in fold B, about 5% of its
-  bookings), so they are kept as they are.
+  two folds the groupings have already seen the months being predicted. The lists barely change
+  when they are learned per fold (the same top 10 agents, one country swapped in fold B, about 5% of
+  its bookings), and retraining the final model of `06` with them gives the same PR-AUC in fold A
+  (0.6668) and 0.6720 instead of 0.6698 in fold B (`04`, section 6.1), so they are kept as they are.
 - **Unfitted preprocessor**: `StandardScaler` for the 7 numeric features, `OneHotEncoder` with
   `handle_unknown="ignore"` for the 9 categorical ones and the 5 binary ones as they are (21
   features, 78 columns after encoding). It is fitted inside a `Pipeline` with the model, on train
@@ -322,21 +328,22 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   because it is too slow with 55,092, so its comparison is not completely fair).
 - **Gradient boosting is the best** (ROC-AUC 0.849, PR-AUC 0.669), followed by **random forest**
   (0.843, 0.657). The logistic regression (0.811, 0.603), the decision tree (0.824, 0.589) and
-  the SVM (0.816, 0.604) are clearly behind.
+  the SVM (0.795, 0.596) are clearly behind.
 - **Class weights** do not clearly improve the models: the PR-AUC is lower in gradient boosting
   (0.669 to 0.663) and in random forest (0.657 to 0.651), and the ROC-AUC is mixed. They mostly
   move the threshold, which is chosen in `06`, so the candidates are used without weights.
 - **`deposit_type`**: adding it improves both models a little (PR-AUC 0.669 to 0.681 in gradient
-  boosting and 0.657 to 0.669 in random forest), but it is a leakage suspect, so the main model
-  stays without it.
+  boosting and 0.657 to 0.669 in random forest), but it is a leakage suspect (calculated from the
+  payments recorded up to the cancellation), so the main model stays without it.
 - **`market_segment` and `distribution_channel`**: removing either one lowers the scores a little
-  in both models (ROC-AUC by about 0.002, PR-AUC by up to 0.01). They overlap, but tree models are
+  in both models (ROC-AUC by at most 0.002, PR-AUC by up to 0.01). They overlap, but tree models are
   not affected by it, so both are kept. **`doubtful`** does not clearly help and is not used.
 - **Duplicates**: trained with and without them and scored on the same validation rows, the
   differences are very small (gradient boosting PR-AUC 0.676 with duplicates vs 0.669 without;
-  random forest 0.660 vs 0.657). Keeping them raises the cancellation rate of train from 25.2% to
-  36.4%, far from the 28.6% of validation, which would distort the probabilities and the
-  threshold, so the version without duplicates stays as the main one.
+  random forest 0.660 vs 0.657), within the noise. The version without duplicates stays as the main
+  one because the copies cannot be told apart from real bookings (no booking ID), and keeping them
+  would raise the cancellation rate of train from 25.2% to 36.4%, far from the 28.6% of validation,
+  which would shift the probabilities and the threshold.
 - **Output for `06`**: gradient boosting and random forest (no class weights, 21 variables, without
   `deposit_type` and `doubtful`), with the logistic regression as the reference. Their
   hyperparameters are tuned in `06` with the time-based folds.
@@ -353,12 +360,13 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   both reach about 0.666–0.667. **Final model: gradient boosting** (`learning_rate=0.05`,
   `max_leaf_nodes=15`, `min_samples_leaf=20`): PR-AUC 0.6664, practically the same as the best
   (0.6666), the highest ROC-AUC (0.836) and the most stable across folds (standard deviation
-  0.003). The best settings are simpler than the defaults (smaller trees, more bookings per leaf).
+  0.003). The best settings are simpler than the defaults (trees of 15 leaves instead of 31).
 - **Threshold 0.39**, the one with the highest expected gain TP × B − FP × C (B = C = 0.5V; 0.40
   gives the same gain, and 0.39 catches more cancellations). On the folds it flags 7,289 bookings
   with a precision of 70.3% and a recall of 48.4%, for a gain of 1,478.5 V, against 1,021 V for the
   logistic regression. Bookings scored between 0.3 and 0.4 are really cancelled 48.1% of the time,
-  so the threshold sits where the real risk crosses 50%.
+  so the threshold sits where the real risk crosses 50%. The threshold compensates for the low
+  probabilities in the decision (which bookings are flagged), but it does not calibrate them.
 - **Sensitivity to the costs**: the threshold depends only on X = C/(B + C): 0.24 for X = 0.33,
   0.39 for X = 0.5, 0.45 for X = 0.67 and 0.79 for X = 0.80, where the model flags very few
   bookings (364).
@@ -368,6 +376,16 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   months), while asking every customer for a deposit would lose 2,693 V. The model predicts 28.4%
   on average while 34.8% were cancelled; in hindsight the best test threshold was 0.36 (948 V),
   only about 3.5% more.
+- **Temporal diagnostic**: the split is by arrival date, so 65.3% of the test bookings were made
+  before 1 May 2017 and 55.9% of the test cancellations had already happened by then; in real use
+  the hotel would already know about them. With the same model and threshold, on the 6,137 bookings
+  made from 1 May (short lead times only, since they arrive by August) the precision is 63.6% and the
+  expected gain 99.5 V (≈ €40,000); without the cancellations already made before 1 May, the
+  precision falls to 43.1%, below the break-even of 0.5, and the gain is −174 V. The folds have the
+  same issue (52.8%, 46.6% and 32.2% of their cancellations happened before each block started), so
+  the threshold was also chosen on a population that includes them. The €366,000 are therefore a
+  theoretical value, if every booking is scored when it is made; about €40,000 in four months on new
+  bookings is the realistic reference.
 
 **Interpretability (`07_interpretability`)**
 - We explain the final configuration of `06` with **SHAP**, trained on train only and explained on
@@ -411,9 +429,10 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
 
 - **The probabilities are not calibrated.** The model underestimates the risk: in test it predicts
   28.4% on average, while 34.8% were cancelled. Its probabilities rank bookings well, but they
-  cannot be read as real percentages; that is why the threshold is chosen on the folds.
-- **Expected gain, not proven savings.** The €366,000 come from our cost assumptions (B = C = 0.5V,
-  section 1.4). The data show that cancellations can be predicted, not that asking for a deposit
+  cannot be read as real percentages. The threshold chosen on the folds compensates for this in the
+  decision, but it does not calibrate them.
+- **Expected gain, not proven savings.** Both the €366,000 and the ≈ €40,000 come from our cost
+  assumptions (B = C = 0.5V, section 1.4). The data show that cancellations can be predicted, not that asking for a deposit
   prevents them, nor how many customers would leave when asked (q). A pilot on a random sample of
   bookings is needed to measure both.
 - **Half of the cancellations are missed.** At 0.39 the recall in test is 53.1%. This is a choice:
@@ -426,9 +445,12 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   special requests or the deposit type. The checks show no sign of leakage for the first two, and
   `deposit_type` is left out as a suspect, but this cannot be confirmed without the hotels'
   systems.
-- **Split by arrival date, not by booking date.** It fits the proposed use (at a cut-off date, the
-  hotel scores the bookings that are about to arrive), but a split by the real booking date
-  (arrival date − `lead_time`) would follow more closely how bookings come in over time.
+- **The €366,000 are a theoretical value.** The split is by arrival date, so the test includes
+  bookings made, and cancellations already known, before May 2017 (temporal diagnostic, section 5).
+  On the new bookings, the ones the model could really act on, the expected gain is about €40,000 in
+  four months, a lower bound because they only include short lead times. A split by booking date
+  (arrival date − `lead_time`), with folds that leave out the cancellations already known at each
+  cut-off, would follow real use more closely and could move the threshold.
 - **Only two hotels in Portugal, 2015–2017.** The drivers (agent 9, Portugal) are specific to them
   and may not hold for other hotels, or after COVID-19 changed travel behaviour.
 - **No booking ID.** Exact duplicates cannot be told apart from real identical bookings (e.g.
@@ -445,8 +467,10 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   ranks bookings by risk with a ROC-AUC of 0.827 and a PR-AUC of 0.673, against 0.5 and 0.35 for a
   model without information.
 - **A targeted policy beats a general one.** Asking for a deposit only on the bookings above the
-  0.39 threshold has an expected gain of 915.5 V in four months (≈ €366,000), while asking every
-  customer would lose 2,693 V. The value depends on the costs: if a false alarm costs much more
+  0.39 threshold has an expected gain of 915.5 V in four months (≈ €366,000) if every booking is
+  scored when it is made. This is a theoretical value: on the new bookings only, the realistic
+  reference, the gain is still positive, about €40,000 (precision 63.6%). Asking every customer
+  would lose 2,693 V. The value depends on the costs: if a false alarm costs much more
   than a caught cancellation saves (X = 0.80), the model is barely worth using.
 - **The drivers are consistent** between the EDA and SHAP: lead time, customer history, special
   requests, the channel (agent 9, online travel agents) and the country.
@@ -454,7 +478,19 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   variables recorded after the booking excluded, and the threshold chosen from the costs, never
   from the test set.
 - **Recommendations**: run a pilot on a random sample of bookings to measure the effect of the
-  deposit and the share of customers lost (q); then use the model as a risk ranking, with the
-  threshold re-chosen from the measured costs; retrain it every quarter with recent bookings; and
+  deposit and the share of customers lost (q); then use the model on new bookings, as a weekly list
+  of new high-risk bookings, with the threshold re-chosen from the measured costs on folds built
+  like real use; retrain it every quarter with recent bookings; and
   use the country only as a signal of the model, never as a criterion to treat customers
   differently.
+
+## 8. Changes after the first-assignment feedback
+
+| # | Feedback | What we did | Where |
+|---|---|---|---|
+| 1 | External evidence, prior work on the dataset and the cost of each error | Industry cancellation rates and losses, previous models on these data, costs B and C and the break-even precision | README, section 1 |
+| 2 | Test the removal of duplicates instead of only justifying it | A version that keeps them, prepared with the same steps and compared on the same validation rows: the differences are very small, and the main version stays without them | `01_cleaning`, `04_preprocessing` (section 8), `05_models` |
+| 3 | Re-examine `deposit_type` | Checked inside each market segment, explained with the dataset documentation and compared with and without it in the models; the main model stays without it | `03_distributions`, `05_models`, README sections 3 and 5 |
+| 4 | Association measures, tests or intervals for the rate differences, and save `doubtful` | Cramér's V, 95% confidence intervals for the differences in cancellation rate, `doubtful` saved and tested as a feature | `02_outliers`, `03_distributions`, `05_models` |
+| 5 | Temporal validation and soften "known at booking time" | Split by arrival date, time-based folds, the test set used once, and a temporal diagnostic; the features are described as possibly updated before arrival | `04_preprocessing`, `06_tuning_evaluation`, README section 3 |
+| 6 | Empty `data/` folder and `requirements.txt` | `data/` is empty in the repository and the libraries are listed in `requirements.txt` | Repository root |
