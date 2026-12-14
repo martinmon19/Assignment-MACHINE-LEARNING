@@ -215,6 +215,7 @@ notebooks/
     02_outliers.ipynb          ← detection and treatment of extreme values
     03_distributions.ipynb     ← distributions and relationship with cancellation
     04_preprocessing.ipynb     ← temporal split, feature transformations, unfitted preprocessor
+    07_interpretability.ipynb  ← SHAP: what drives the predictions, leakage checks, actions
 ```
 
 **How to run:** install the libraries with `pip install -r requirements.txt` and run the notebooks
@@ -223,7 +224,9 @@ in order. `01_cleaning` creates `data/hotels_clean.csv`, which is used by the ot
 comparison in `05`). `02_outliers` creates `data/hotels_outliers.csv` (the same data with the
 `doubtful` column). `04_preprocessing` creates `data/train.csv`, `data/val.csv`, `data/test.csv`,
 `data/preprocessor.joblib` and `data/feature_columns.joblib`, which are used by the modelling
-notebooks.
+notebooks, and `data/train_dup.csv`, `data/val_dup.csv` and `data/test_dup.csv` (the same sets
+keeping the duplicates, for the comparison in `05`). `07_interpretability` only reads the files of
+`04` and saves nothing.
 
 ## 5. Key findings and actions
 
@@ -278,3 +281,67 @@ notebooks.
   (0% cancellations), `booking_changes` and `days_in_waiting_list`. 23 candidate features remain.
 - Actions: mostly-zero counts turned into yes/no variables, rare categories grouped into "Other"
   (top 10 countries and agents), "Undefined" merged into "SC" in `meal`.
+
+**Preprocessing (`04_preprocessing`)**
+- **Temporal split by arrival date**, not at random, so the model is always evaluated on bookings
+  later than the ones it learned from, as in real use: train July 2015 – December 2016 (55,092
+  bookings, 25.2% cancelled), validation January – April 2017 (13,849, 28.6%) and test May – August
+  2017 (17,680, 34.8%). The cancellation rate rises over time, so the model always faces a
+  slightly different future. The test set is used only once, at the end of `06`.
+- **Fixed transformations** decided in the EDA, applied before the split because they learn nothing
+  from the data: yes/no variables for counts that are almost always 0 (`has_children`,
+  `has_previous_cancellations`, `has_previous_bookings`, `has_company`), caps on the rare high
+  counts (5 or more weekend or week nights → 5, 4 or more adults → 4, 3 or more special requests →
+  3) and *Undefined* merged into *SC* in `meal`.
+- **Learned from train only**, so that validation and test play the role of the future: top 10
+  countries and agents (the rest → *Other*), categories with fewer than 50 bookings → *Other*, and
+  the lower `adr` limit of `doubtful` (9.65). Folds A and B of `06` fall inside train, so in those
+  two folds the groupings have already seen the months being predicted; we measured it and the
+  effect is small (the same top 10 agents, one country swapped in fold B, about 5% of its
+  bookings), so they are kept as they are.
+- **Unfitted preprocessor**: `StandardScaler` for the 7 numeric features, `OneHotEncoder` with
+  `handle_unknown="ignore"` for the 9 categorical ones and the 5 binary ones as they are (21
+  features, 78 columns after encoding). It is fitted inside a `Pipeline` with the model, on train
+  only and inside each fold. `deposit_type` (leakage suspect) and `doubtful` are kept out of the
+  lists so that `05` can test them.
+- **No log transforms or ratios.** The final model is gradient boosting, which splits each feature
+  at thresholds, so a log or any other transformation that keeps the order of the values does not
+  change it. The scaler is only needed by logistic regression and SVM in `05`.
+- **Version with duplicates** built with exactly the same steps and the same category lists, and
+  checked row by row: once its duplicates are removed it gives the same rows as the main version, so
+  the only difference between both versions in `05` is the duplicated rows.
+
+**Interpretability (`07_interpretability`)**
+- We explain the final configuration of `06` with **SHAP**, trained on train only and explained on
+  the validation set (ROC-AUC 0.851, PR-AUC 0.663). The model evaluated on test was retrained on
+  train + validation, so it has already seen those bookings and is not used here.
+- **Main drivers**: bookings from Portugal (*country_PRT*), agent 9, special requests and lead time
+  weigh more than twice as much as any other feature. Agent 9 has 31% of the bookings in train and
+  37% in validation, all from online travel agents for the City Hotel in validation, and cancels
+  37.2% and 44.5% against about 20% for the rest. Customers who cancelled before get the strongest
+  push of the model (up to +3.5 in log-odds), and those who stayed before without cancelling the
+  opposite one. These are the same drivers as in the EDA.
+- **How they act**: last-minute bookings are pushed strongly towards "not cancelled" and the risk
+  grows after about 15–20 days of lead time; the big change in special requests is between 0 and 1
+  (asking for anything matters more than how many things); a higher price adds a little risk, but
+  its effect is small.
+- **Individual bookings**: the highest-risk booking (93.6%, really cancelled) comes from agent 9,
+  is a stay of 10 nights or more and has no special requests; it is not from Portugal. No single
+  feature decides a prediction: each one is the sum of many pushes.
+- **Leakage checks.** Of the variables kept "with caution" in `03`, only the country and special
+  requests are among the main drivers, so both were checked:
+  - Country: Portugal cancels 35.6% vs 19.5% for the rest in train, but 30.1% vs 28.0% in
+    validation. If the country leaked the outcome, the gap would be large in every period. Without
+    the country the PR-AUC falls from 0.663 to 0.617, so it stays, but its effect changes over time.
+  - Special requests: bookings with at least one request cancel less (18.7% vs 31.0% in train,
+    23.6% vs 33.5% in validation), but far from the 0% of parking in `03`, and the gap is stable.
+    Without them the PR-AUC falls from 0.663 to 0.623, so they stay.
+  - We see no sign of leakage, but it cannot be fully ruled out, because we do not know when the
+    hotels record these values.
+- **Actions for the hotels**: ask for a deposit or offer a non-refundable rate to customers who
+  cancelled before; loyalty perks for those who stayed without cancelling; contact before arrival
+  for long lead times or long stays with no special requests; review the cancellation terms with
+  agent 9, online travel agents and group blocks; retrain the model every quarter. SHAP shows
+  signals, not causes, so the actions should first be tested in a pilot. The country is a signal of
+  the model, not a criterion for the hotels: we do not propose treating customers differently by
+  nationality.
