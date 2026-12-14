@@ -215,6 +215,8 @@ notebooks/
     02_outliers.ipynb          ← detection and treatment of extreme values
     03_distributions.ipynb     ← distributions and relationship with cancellation
     04_preprocessing.ipynb     ← temporal split, feature transformations, unfitted preprocessor
+    05_models.ipynb            ← model comparison, feedback comparisons, candidates for 06
+    06_tuning_evaluation.ipynb ← time-based folds, tuning, threshold, final test evaluation
     07_interpretability.ipynb  ← SHAP: what drives the predictions, leakage checks, actions
 ```
 
@@ -310,6 +312,34 @@ keeping the duplicates, for the comparison in `05`). `07_interpretability` only 
 - **Version with duplicates** built with exactly the same steps and the same category lists, and
   checked row by row: once its duplicates are removed it gives the same rows as the main version, so
   the only difference between both versions in `05` is the duplicated rows.
+
+**Models (`05_models`)**
+- Models are compared on the validation set (January–April 2017, 13,849 bookings) with ROC-AUC and
+  PR-AUC; the test set is not used. The reference, which always predicts "not cancelled", gets 71.4%
+  accuracy, ROC-AUC 0.5 and PR-AUC 0.286 (the share of cancellations): the minimum to beat.
+- Five models were trained, each without and with `class_weight="balanced"`: logistic regression,
+  decision tree, random forest, gradient boosting and SVM (trained on a sample of 10,000 rows
+  because it is too slow with 55,092, so its comparison is not completely fair).
+- **Gradient boosting is the best** (ROC-AUC 0.849, PR-AUC 0.669), followed by **random forest**
+  (0.843, 0.657). The logistic regression (0.811, 0.603), the decision tree (0.824, 0.589) and
+  the SVM (0.816, 0.604) are clearly behind.
+- **Class weights** do not clearly improve the models: the PR-AUC is lower in gradient boosting
+  (0.669 to 0.663) and in random forest (0.657 to 0.651), and the ROC-AUC is mixed. They mostly
+  move the threshold, which is chosen in `06`, so the candidates are used without weights.
+- **`deposit_type`**: adding it improves both models a little (PR-AUC 0.669 to 0.681 in gradient
+  boosting and 0.657 to 0.669 in random forest), but it is a leakage suspect, so the main model
+  stays without it.
+- **`market_segment` and `distribution_channel`**: removing either one lowers the scores a little
+  in both models (ROC-AUC by about 0.002, PR-AUC by up to 0.01). They overlap, but tree models are
+  not affected by it, so both are kept. **`doubtful`** does not clearly help and is not used.
+- **Duplicates**: trained with and without them and scored on the same validation rows, the
+  differences are very small (gradient boosting PR-AUC 0.676 with duplicates vs 0.669 without;
+  random forest 0.660 vs 0.657). Keeping them raises the cancellation rate of train from 25.2% to
+  36.4%, far from the 28.6% of validation, which would distort the probabilities and the
+  threshold, so the version without duplicates stays as the main one.
+- **Output for `06`**: gradient boosting and random forest (no class weights, 21 variables, without
+  `deposit_type` and `doubtful`), with the logistic regression as the reference. Their
+  hyperparameters are tuned in `06` with the time-based folds.
 
 **Interpretability (`07_interpretability`)**
 - We explain the final configuration of `06` with **SHAP**, trained on train only and explained on
