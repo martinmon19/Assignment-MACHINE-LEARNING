@@ -341,6 +341,34 @@ keeping the duplicates, for the comparison in `05`). `07_interpretability` only 
   `deposit_type` and `doubtful`), with the logistic regression as the reference. Their
   hyperparameters are tuned in `06` with the time-based folds.
 
+**Tuning and evaluation (`06_tuning_evaluation`)**
+- **Time-based folds A–C** inside train + validation: each fold trains on the past and predicts the
+  next block (July–September 2016, October–December 2016, January–April 2017), and they are passed
+  to `GridSearchCV` with `cv=`. The test set is loaded only in the last section and used once.
+- **Reference**: logistic regression, mean PR-AUC 0.611. Its probabilities are too low (it predicts
+  15–23% while 28.5–29.9% were cancelled), because each fold trains on older bookings with fewer
+  cancellations. This is why the threshold is chosen on the folds and not fixed at 0.5.
+- **Candidates**: before tuning, random forest is slightly ahead of gradient boosting on the folds
+  (mean PR-AUC 0.660 vs 0.651), the opposite of the single validation split in `05`. After tuning
+  both reach about 0.666–0.667. **Final model: gradient boosting** (`learning_rate=0.05`,
+  `max_leaf_nodes=15`, `min_samples_leaf=20`): PR-AUC 0.6664, practically the same as the best
+  (0.6666), the highest ROC-AUC (0.836) and the most stable across folds (standard deviation
+  0.003). The best settings are simpler than the defaults (smaller trees, more bookings per leaf).
+- **Threshold 0.39**, the one with the highest expected gain TP × B − FP × C (B = C = 0.5V; 0.40
+  gives the same gain, and 0.39 catches more cancellations). On the folds it flags 7,289 bookings
+  with a precision of 70.3% and a recall of 48.4%, for a gain of 1,478.5 V, against 1,021 V for the
+  logistic regression. Bookings scored between 0.3 and 0.4 are really cancelled 48.1% of the time,
+  so the threshold sits where the real risk crosses 50%.
+- **Sensitivity to the costs**: the threshold depends only on X = C/(B + C): 0.24 for X = 0.33,
+  0.39 for X = 0.5, 0.45 for X = 0.67 and 0.79 for X = 0.80, where the model flags very few
+  bookings (364).
+- **Test (May–August 2017, evaluated once)**: ROC-AUC 0.827 and PR-AUC 0.673, close to the folds.
+  At 0.39 the model flags 4,691 bookings: 69.5% of them are cancelled, and it catches 53.1% of all
+  cancellations (3,261 of 6,147). The expected gain is 915.5 V (≈ €366,000 at V ≈ €400 in four
+  months), while asking every customer for a deposit would lose 2,693 V. The model predicts 28.4%
+  on average while 34.8% were cancelled; in hindsight the best test threshold was 0.36 (948 V),
+  only about 3.5% more.
+
 **Interpretability (`07_interpretability`)**
 - We explain the final configuration of `06` with **SHAP**, trained on train only and explained on
   the validation set (ROC-AUC 0.851, PR-AUC 0.663). The model evaluated on test was retrained on
@@ -375,3 +403,49 @@ keeping the duplicates, for the comparison in `05`). `07_interpretability` only 
   signals, not causes, so the actions should first be tested in a pilot. The country is a signal of
   the model, not a criterion for the hotels: we do not propose treating customers differently by
   nationality.
+
+## 6. Limitations
+
+- **The probabilities are not calibrated.** The model underestimates the risk: in test it predicts
+  28.4% on average, while 34.8% were cancelled. Its probabilities rank bookings well, but they
+  cannot be read as real percentages; that is why the threshold is chosen on the folds.
+- **Expected gain, not proven savings.** The €366,000 come from our cost assumptions (B = C = 0.5V,
+  section 1.4). The data show that cancellations can be predicted, not that asking for a deposit
+  prevents them, nor how many customers would leave when asked (q). A pilot on a random sample of
+  bookings is needed to measure both.
+- **The cancellation rate rises over time** (25.2% → 28.6% → 34.8%), and some effects change
+  between 2016 and 2017 (Portugal, agent 9), so the model and its threshold have to be retrained
+  regularly with recent bookings.
+- **Leakage cannot be fully ruled out.** We do not know when the hotels record the country, the
+  special requests or the deposit type. The checks show no sign of leakage for the first two, and
+  `deposit_type` is left out as a suspect, but this cannot be confirmed without the hotels'
+  systems.
+- **Split by arrival date, not by booking date.** It fits the proposed use (at a cut-off date, the
+  hotel scores the bookings that are about to arrive), but a split by the real booking date
+  (arrival date − `lead_time`) would follow more closely how bookings come in over time.
+- **Only two hotels in Portugal, 2015–2017.** The drivers (agent 9, Portugal) are specific to them
+  and may not hold for other hotels, or after COVID-19 changed travel behaviour.
+- **Metric note.** PR-AUC is computed as average precision (`average_precision_score`). A random
+  model would score the share of cancellations, which differs between periods (about 0.29 in the
+  folds, 0.35 in test), so PR-AUC values are best compared within the same period.
+
+## 7. Conclusions
+
+- **Cancellations can be predicted** with information available when the booking is made (with
+  the caveats above): on bookings it had never seen (May–August 2017), the final gradient boosting
+  ranks bookings by risk with a ROC-AUC of 0.827 and a PR-AUC of 0.673, against 0.5 and 0.35 for a
+  model without information.
+- **A targeted policy beats a general one.** Asking for a deposit only on the bookings above the
+  0.39 threshold has an expected gain of 915.5 V in four months (≈ €366,000), while asking every
+  customer would lose 2,693 V. The value depends on the costs: if a false alarm costs much more
+  than a caught cancellation saves (X = 0.80), the model is barely worth using.
+- **The drivers are consistent** between the EDA and SHAP: lead time, customer history, special
+  requests, the channel (agent 9, online travel agents) and the country.
+- **The evaluation respects time**: split by date, time-based folds, the test set used once,
+  variables recorded after the booking excluded, and the threshold chosen from the costs, never
+  from the test set.
+- **Recommendations**: run a pilot on a random sample of bookings to measure the effect of the
+  deposit and the share of customers lost (q); then use the model as a risk ranking, with the
+  threshold re-chosen from the measured costs; retrain it every quarter with recent bookings; and
+  use the country only as a signal of the model, never as a criterion to treat customers
+  differently.
