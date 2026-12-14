@@ -170,7 +170,7 @@ The `data/` folder is empty in this repository on purpose.
 
 - **Type of problem:** supervised learning, **binary classification**.
 - **Target:** `is_canceled` (1 = cancelled or no-show, 0 = checked out).
-- **Features:** 23 columns known at booking time, although some of them (guests, nights, meal, country, `adr` and special      requests) may be updated before arrival, because the data were extracted the day before arrival [5]: `hotel`, `lead_time`, `arrival_date_month`, `arrival_date_day_of_month`, `stays_in_weekend_nights`, `stays_in_week_nights`, `adults`,
+- **Features:** 23 columns known at booking time, although some of them (guests, nights, meal, country, `adr` and special requests) may be updated before arrival, because the data were extracted the day before arrival [5]: `hotel`, `lead_time`, `arrival_date_month`, `arrival_date_day_of_month`, `stays_in_weekend_nights`, `stays_in_week_nights`, `adults`,
   `children`, `babies`, `meal`, `country`, `market_segment`, `distribution_channel`,
   `is_repeated_guest`, `previous_cancellations`, `previous_bookings_not_canceled`,
   `reserved_room_type`, `deposit_type`, `agent`, `company`, `customer_type`, `adr` and
@@ -195,8 +195,8 @@ The `data/` folder is empty in this repository on purpose.
   `has_previous_bookings`, `has_company`); and `deposit_type` is kept aside (leakage suspect, above).
   After one-hot encoding the categorical columns, the model sees 78 columns.
 - **Class balance:** 27.7% of the 86,621 clean bookings are cancelled and 72.3% are not. Always
-  predicting "not cancelled" already gives 72.3% accuracy, so models will be evaluated with ROC-AUC,
-  PR-AUC, precision and recall as well as accuracy.
+  predicting "not cancelled" already gives 72.3% accuracy, so models are evaluated with ROC-AUC,
+  PR-AUC, precision and recall rather than accuracy.
 - **Validation:** the data are split **by arrival date**, not at random: train July 2015 – December
   2016, validation January – April 2017 and test May – August 2017 (`04_preprocessing`). The model is
   always evaluated on bookings later than the ones it learned from, as in real use. Hyperparameters
@@ -227,8 +227,8 @@ comparison in `05`). `02_outliers` creates `data/hotels_outliers.csv` (the same 
 `doubtful` column). `04_preprocessing` creates `data/train.csv`, `data/val.csv`, `data/test.csv`,
 `data/preprocessor.joblib` and `data/feature_columns.joblib`, which are used by the modelling
 notebooks, and `data/train_dup.csv`, `data/val_dup.csv` and `data/test_dup.csv` (the same sets
-keeping the duplicates, for the comparison in `05`). `07_interpretability` only reads the files of
-`04` and saves nothing.
+keeping the duplicates, for the comparison in `05`). `06_tuning_evaluation` saves the final model
+in `data/final_model.joblib`. `07_interpretability` only reads the files of `04` and saves nothing.
 
 ## 5. Key findings and actions
 
@@ -387,13 +387,16 @@ keeping the duplicates, for the comparison in `05`). `07_interpretability` only 
   is a stay of 10 nights or more and has no special requests; it is not from Portugal. No single
   feature decides a prediction: each one is the sum of many pushes.
 - **Leakage checks.** Of the variables kept "with caution" in `03`, only the country and special
-  requests are among the main drivers, so both were checked:
+  requests are among the main drivers, so both were checked, together with agent 9:
   - Country: Portugal cancels 35.6% vs 19.5% for the rest in train, but 30.1% vs 28.0% in
     validation. If the country leaked the outcome, the gap would be large in every period. Without
     the country the PR-AUC falls from 0.663 to 0.617, so it stays, but its effect changes over time.
   - Special requests: bookings with at least one request cancel less (18.7% vs 31.0% in train,
     23.6% vs 33.5% in validation), but far from the 0% of parking in `03`, and the gap is stable.
     Without them the PR-AUC falls from 0.663 to 0.623, so they stay.
+  - Agent 9: it cancels 37.2% in train and 44.5% in validation, against about 20% for the rest. A
+    value recorded at the cancellation would push it close to 100%, as with *Non Refund* deposits;
+    it looks like the real behaviour of a large online intermediary.
   - We see no sign of leakage, but it cannot be fully ruled out, because we do not know when the
     hotels record these values.
 - **Actions for the hotels**: ask for a deposit or offer a non-refundable rate to customers who
@@ -413,6 +416,9 @@ keeping the duplicates, for the comparison in `05`). `07_interpretability` only 
   section 1.4). The data show that cancellations can be predicted, not that asking for a deposit
   prevents them, nor how many customers would leave when asked (q). A pilot on a random sample of
   bookings is needed to measure both.
+- **Half of the cancellations are missed.** At 0.39 the recall in test is 53.1%. This is a choice:
+  the model acts where it is most confident, and a lower threshold would catch more cancellations
+  but also more false alarms, which cost money. The missed ones are handled as today.
 - **The cancellation rate rises over time** (25.2% → 28.6% → 34.8%), and some effects change
   between 2016 and 2017 (Portugal, agent 9), so the model and its threshold have to be retrained
   regularly with recent bookings.
@@ -425,6 +431,9 @@ keeping the duplicates, for the comparison in `05`). `07_interpretability` only 
   (arrival date − `lead_time`) would follow more closely how bookings come in over time.
 - **Only two hotels in Portugal, 2015–2017.** The drivers (agent 9, Portugal) are specific to them
   and may not hold for other hotels, or after COVID-19 changed travel behaviour.
+- **No booking ID.** Exact duplicates cannot be told apart from real identical bookings (e.g.
+  groups). The main version leaves them out; keeping them barely changes the results (`05`), but it
+  raises the train cancellation rate from 25.2% to 36.4%.
 - **Metric note.** PR-AUC is computed as average precision (`average_precision_score`). A random
   model would score the share of cancellations, which differs between periods (about 0.29 in the
   folds, 0.35 in test), so PR-AUC values are best compared within the same period.
