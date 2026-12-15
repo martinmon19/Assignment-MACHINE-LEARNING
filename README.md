@@ -10,6 +10,27 @@
 
 ---
 
+## Executive summary
+
+- **Goal:** predict, when a booking is made, the probability that it will be cancelled, so a hotel
+  can ask for a deposit or contact the customer only for high-risk bookings instead of applying the
+  same policy to everyone.
+- **Data:** 119,390 bookings from two hotels in Portugal (July 2015 – August 2017); 86,621 after
+  cleaning, 27.7% cancelled. Variables recorded after the booking are excluded, and `deposit_type`
+  is left out as a leakage suspect.
+- **Method:** split by arrival date (test May – August 2017, used once); six models compared;
+  gradient boosting tuned with GridSearchCV on time-based folds (a Bayesian search with Optuna did
+  not give a consistent gain); threshold 0.39 chosen to maximise the expected gain from the costs
+  of each error.
+- **Result (test):** ROC-AUC 0.827 and PR-AUC 0.673. The model flags 4,691 bookings with a precision
+  of 69.5% and catches 53.1% of the cancellations, for an expected gain of ≈ €366,000 in four
+  months, a theoretical value; on new bookings only, the realistic reference, about €40,000. Asking
+  every customer for a deposit would lose money. The success criterion (section 1.4) is met.
+- **Recommendation:** a pilot to measure the real effect of the deposit, then a weekly list of new
+  high-risk bookings, with the model retrained every quarter.
+
+---
+
 ## 1. Business problem
 
 ### 1.1 Why cancellations matter
@@ -118,6 +139,12 @@ choice of threshold for other values of B and q:
 |---|---|---|---|
 | **B = 0.5 × V** | X = 0.33 | **X = 0.50** (main case) | X = 0.67 |
 | **B = 0.25 × V** | X = 0.50 | X = 0.67 | X = 0.80 |
+
+**Success criterion.** The model is useful if, on the test set (used only once), it ranks bookings
+better than a model without information and, at the threshold chosen on the folds, its precision is
+above the break-even X = 0.5, so that acting on the flagged bookings has a positive expected gain,
+higher than both simple policies: doing nothing (gain 0) and asking every customer for a deposit.
+Section 7 checks it.
 
 **Sources**
 1. D-EDGE hotel distribution study (2014–2018), reported by PhocusWire:
@@ -470,6 +497,10 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
 
 ## 7. Conclusions
 
+- **The success criterion (section 1.4) is met.** On the test set the precision at 0.39 is 69.5%,
+  above the break-even of 0.5, and the expected gain (915.5 V) beats doing nothing (0) and asking
+  every customer for a deposit (−2,693 V). On the new bookings only, the precision is 63.6%, still
+  above 0.5.
 - **Cancellations can be predicted** with information available when the booking is made (with
   the caveats above): on bookings it had never seen (May–August 2017), the final gradient boosting
   ranks bookings by risk with a ROC-AUC of 0.827 and a PR-AUC of 0.673, against 0.5 and 0.35 for a
