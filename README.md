@@ -361,6 +361,14 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   `max_leaf_nodes=15`, `min_samples_leaf=20`): PR-AUC 0.6664, practically the same as the best
   (0.6666), the highest ROC-AUC (0.836) and the most stable across folds (standard deviation
   0.003). The best settings are simpler than the defaults (trees of 15 leaves instead of 31).
+- **Bayesian search (Optuna)**: 40 trials with `TPESampler(seed=42)` on the same folds, with
+  continuous ranges for `learning_rate`, `max_leaf_nodes`, `min_samples_leaf` and
+  `l2_regularization`. The best trial (10 leaves, 189 bookings per leaf) raises the mean PR-AUC on
+  the folds from 0.6664 to 0.6753, but it was chosen as the best of 40 on these same folds and most
+  of the gain comes from fold A (+0.022); in folds B and C, the closest in time to the test period,
+  it is only +0.002 and +0.003, and the model is less stable (standard deviation 0.010 vs 0.003).
+  Optuna is kept as an experiment: the grid model and the threshold of 0.39 do not change, so the
+  test set is still used only once.
 - **Threshold 0.39**, the one with the highest expected gain TP × B − FP × C (B = C = 0.5V; 0.40
   gives the same gain, and 0.39 catches more cancellations). On the folds it flags 7,289 bookings
   with a precision of 70.3% and a recall of 48.4%, for a gain of 1,478.5 V, against 1,021 V for the
