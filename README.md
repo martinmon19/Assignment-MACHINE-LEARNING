@@ -4,9 +4,9 @@
 - **Repository:** https://github.com/martinmon19/Assignment-MACHINE-LEARNING
 
 **Authors**
-- Martín Monasterio (martin.monasterio@cunef.edu)
-- Javier González (j.gonzalezdimas@cunef.edu)
-- Jorge Carro (jorge.carro@cunef.edu)
+- Martín Monasterio Álvarez (martin.monasterio@cunef.edu)
+- Javier González Dimas (j.gonzalezdimas@cunef.edu)
+- Jorge Carro Alcoceba (jorge.carro@cunef.edu)
 
 ---
 
