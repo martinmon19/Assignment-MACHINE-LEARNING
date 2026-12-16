@@ -18,7 +18,8 @@
 - **Data:** 119,390 bookings from two hotels in Portugal (July 2015 – August 2017); 86,621 after
   cleaning, 27.7% cancelled. Variables recorded after the booking are excluded, and `deposit_type`
   is left out as a leakage suspect.
-- **Method:** split by arrival date (test May – August 2017, used once); six models compared;
+- **Method:** split by arrival date (test May – August 2017, used once); five models compared
+  against a reference;
   gradient boosting tuned with GridSearchCV on time-based folds (a Bayesian search with Optuna did
   not give a consistent gain); threshold 0.39 chosen to maximise the expected gain from the costs
   of each error.
@@ -26,8 +27,9 @@
   of 69.5% and catches 53.1% of the cancellations, for an expected gain of ≈ €366,000 in four
   months, a theoretical value; on new bookings only, the realistic reference, about €40,000. Asking
   every customer for a deposit would lose money. The success criterion (section 1.4) is met.
-- **Recommendation:** a pilot to measure the real effect of the deposit, then a weekly list of new
-  high-risk bookings, with the model retrained every quarter.
+- **Recommendation:** a pilot to measure the real effect of the deposit; then score each new
+  booking when it is made, alert on the high-risk ones and send a weekly report to the revenue team;
+  retrain the model every quarter.
 
 ---
 
@@ -470,6 +472,11 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   assumptions (B = C = 0.5V, section 1.4). The data show that cancellations can be predicted, not that asking for a deposit
   prevents them, nor how many customers would leave when asked (q). A pilot on a random sample of
   bookings is needed to measure both.
+- **The model is only valid when the booking is made.** Scoring on 1 May all the test bookings
+  still active (the new ones plus older ones that had not cancelled yet) gives a precision of 43.1%,
+  below the break-even of 0.5, and a gain of −174 V (temporal diagnostic, section 5). The older
+  bookings had already gone months without cancelling, which the model cannot see. So each booking
+  must be scored when it is made, not later in batches.
 - **Half of the cancellations are missed.** At 0.39 the recall in test is 53.1%. This is a choice:
   the model acts where it is most confident, and a lower threshold would catch more cancellations
   but also more false alarms, which cost money. The missed ones are handled as today.
@@ -500,7 +507,8 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
 - **The success criterion (section 1.4) is met.** On the test set the precision at 0.39 is 69.5%,
   above the break-even of 0.5, and the expected gain (915.5 V) beats doing nothing (0) and asking
   every customer for a deposit (−2,693 V). On the new bookings only, the precision is 63.6%, still
-  above 0.5.
+  above 0.5. This holds when each booking is scored as it is made; scoring older bookings later,
+  once they have gone months without cancelling, would lose money (section 6).
 - **Cancellations can be predicted** with information available when the booking is made (with
   the caveats above): on bookings it had never seen (May–August 2017), the final gradient boosting
   ranks bookings by risk with a ROC-AUC of 0.827 and a PR-AUC of 0.673, against 0.5 and 0.35 for a
@@ -517,8 +525,8 @@ in `data/final_model.joblib`. `07_interpretability` only reads the files of `04`
   variables recorded after the booking excluded, and the threshold chosen from the costs, never
   from the test set.
 - **Recommendations**: run a pilot on a random sample of bookings to measure the effect of the
-  deposit and the share of customers lost (q); then use the model on new bookings, as a weekly list
-  of new high-risk bookings, with the threshold re-chosen from the measured costs on folds built
+  deposit and the share of customers lost (q); then score each new booking when it is made, with an
+  alert for the high-risk ones and a weekly report to the revenue team, with the threshold re-chosen from the measured costs on folds built
   like real use; retrain it every quarter with recent bookings; and
   use the country only as a signal of the model, never as a criterion to treat customers
   differently.
